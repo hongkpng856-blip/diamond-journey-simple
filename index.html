@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=4.0,user-scalable=yes">
+<title>菱形旅程</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#e8e4db;overflow:hidden;touch-action:none;font-family:system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+
+/* Workspace - full screen, zoomable */
+#workspace{
+  width:100vw;height:100dvh;
+  overflow:scroll;overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+}
+
+/* Content area - tall enough for all tiles */
+.content{
+  min-height:900px;padding:60px 20px 80px;
+  display:flex;flex-direction:column;align-items:center;
+}
+
+/* Header */
+.header{text-align:center;margin-bottom:20px}
+.header h1{font-size:20px;color:#2c3e50}
+.header p{font-size:12px;color:#95a5a6;margin-top:4px}
+
+/* Progress bar */
+.progress-wrap{width:200px;height:6px;background:#ecf0f1;border-radius:3px;overflow:hidden;margin:0 auto 8px}
+.progress-fill{height:100%;background:#2ecc71;border-radius:3px;width:14%}
+
+/* Step number label */
+.step-label{font-size:11px;color:#95a5a6;margin-bottom:4px;text-align:center;width:100%}
+
+/* Tiles container - vertical diamond path */
+.tiles{display:flex;flex-direction:column;align-items:center;gap:0;position:relative}
+
+/* Diamond tile */
+.tile{
+  width:130px;height:130px;
+  transform:rotate(45deg);
+  display:flex;align-items:center;justify-content:center;
+  margin:20px 0;
+  position:relative;
+  cursor:pointer;
+  transition:transform .2s;
+}
+.tile-inner{
+  transform:rotate(-45deg);
+  text-align:center;
+  pointer-events:none;
+}
+.tile-inner .icon{font-size:28px;display:block;margin-bottom:2px}
+.tile-inner .name{font-size:11px;color:#2c3e50;font-weight:500;display:block}
+.tile-inner .step-num{font-size:9px;color:#95a5a6;display:block;margin-top:1px}
+
+/* Active tile */
+.tile.active{border:3px solid #f39c12;border-radius:4px;background:#fff8e1}
+.tile.active .tile-inner .name{color:#e67e22;font-weight:600}
+
+/* Locked tile */
+.tile.locked{border:2px solid #ddd;background:#f5f5f5}
+.tile.locked .tile-inner .icon{font-size:28px;opacity:.5}
+.tile.locked .tile-inner .name{color:#b0aba3}
+.tile.locked .tile-inner .step-num{color:#ccc}
+
+/* Done tile */
+.tile.done{border:3px solid #2ecc71;border-radius:4px;background:#eafaf1}
+.tile.done .tile-inner .name{color:#27ae60}
+
+/* Arrow between tiles */
+.arrow{margin:-8px 0;z-index:2;text-align:center}
+.arrow span{font-size:28px;color:#3498db;display:block}
+
+/* Character on current tile */
+.char-wrap{
+  position:absolute;
+  top:-30px;right:-30px;
+  z-index:10;
+  transform:rotate(-45deg);
+  text-align:center;
+}
+.char-avatar{
+  width:40px;height:40px;
+  background:#f1c40f;
+  border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:18px;
+  box-shadow:0 2px 8px rgba(241,196,15,.4);
+  margin:0 auto;
+}
+.char-name{
+  font-size:10px;color:#2c3e50;font-weight:600;
+  background:white;padding:1px 6px;border-radius:8px;
+  white-space:nowrap;margin-top:2px;
+}
+
+/* Achievement popup */
+.achievement-overlay{
+  display:none;position:fixed;inset:0;
+  background:rgba(0,0,0,.5);
+  z-index:100;
+  align-items:center;justify-content:center;
+}
+.achievement-overlay.show{display:flex}
+.achievement-card{
+  background:white;border-radius:16px;
+  padding:30px 24px;text-align:center;
+  max-width:300px;width:90%;
+  animation:bounce .5s;
+}
+@keyframes bounce{0%{transform:scale(.5);opacity:0}60%{transform:scale(1.05)}100%{transform:scale(1);opacity:1}}
+.achievement-card .big-icon{font-size:48px;margin-bottom:8px}
+.achievement-card h2{font-size:20px;color:#2c3e50;margin-bottom:4px}
+.achievement-card .desc{font-size:14px;color:#7f8c8d;margin-bottom:8px}
+.achievement-card .time{font-size:11px;color:#b0aba3}
+.achievement-card .btn{
+  display:inline-block;margin-top:16px;
+  background:#3498db;color:white;border:none;
+  padding:10px 28px;border-radius:24px;
+  font-size:15px;cursor:pointer;
+}
+
+/* Floating zoom hint */
+.zoom-hint{
+  position:fixed;bottom:40px;left:50%;transform:translateX(-50%);
+  background:rgba(44,62,80,.8);color:white;
+  padding:8px 18px;border-radius:20px;
+  font-size:12px;z-index:50;
+  pointer-events:none;opacity:1;
+  transition:opacity 1.5s;
+}
+.zoom-hint.fade{opacity:0}
+</style>
+</head>
+<body>
+
+<!-- Achievement overlay -->
+<div class="achievement-overlay" id="achievement">
+  <div class="achievement-card">
+    <div class="big-icon">🏆</div>
+    <h2 id="achTitle">解鎖成功！</h2>
+    <p class="desc" id="achDesc">你已經完成咗第一步</p>
+    <p class="time" id="achTime"></p>
+    <button class="btn" onclick="closeAchievement()">繼續旅程 ➜</button>
+  </div>
+</div>
+
+<!-- Pinch-to-zoom workspace -->
+<div id="workspace">
+  <div class="content">
+    <div class="header">
+      <div class="progress-wrap"><div class="progress-fill" id="progressFill"></div></div>
+      <h1>🗺️ 菱形旅程</h1>
+      <p id="stepInfo">第 1 步 · 0 / 6</p>
+    </div>
+
+    <div class="step-label">— 點擊菱形開始 —</div>
+
+    <div class="tiles" id="tiles">
+      <!-- Generated by JS -->
+    </div>
+
+    <div class="step-label" id="endLabel" style="margin-top:16px;display:none">🏁 旅程完成！</div>
+  </div>
+</div>
+
+<div class="zoom-hint" id="hint">👆 兩指縮放 · 拖曳移動</div>
+
+<script>
+// === DATA ===
+const STEPS = [
+  { id:'project',      icon:'🚀', name:'創立 Project' },
+  { id:'market',       icon:'🔍', name:'市場研究' },
+  { id:'validation',   icon:'💡', name:'Idea Validation' },
+  { id:'mvp',          icon:'🛠️', name:'MVP 開發' },
+  { id:'launch',       icon:'🚀', name:'Launch' },
+  { id:'done',         icon:'🏆', name:'0→1 完成' },
+];
+
+let currentStep = 0;  // 0-based index
+let projectName = '';
+const STORAGE_KEY = 'diamond_journey';
+
+// Load saved state
+function loadState(){
+  try{
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if(saved){
+      const s = JSON.parse(saved);
+      currentStep = s.currentStep || 0;
+      projectName = s.projectName || '';
+    }
+  }catch(e){}
+}
+
+function saveState(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({currentStep, projectName}));
+}
+
+function render(){
+  const container = document.getElementById('tiles');
+  container.innerHTML = '';
+  
+  STEPS.forEach((step, i)=>{
+    // Tile wrapper (diamond shape via CSS rotate)
+    const tile = document.createElement('div');
+    tile.className = 'tile';
+    if(i < currentStep) tile.classList.add('done');
+    else if(i === currentStep) tile.classList.add('active');
+    else tile.classList.add('locked');
+    
+    tile.dataset.index = i;
+    
+    // Character on current tile
+    let charHTML = '';
+    if(i === currentStep){
+      charHTML = `
+        <div class="char-wrap">
+          <div class="char-avatar">🧑</div>
+          <div class="char-name">${projectName || '你'}</div>
+        </div>
+      `;
+    }
+    
+    // Check icon
+    let statusIcon = '';
+    if(i < currentStep) statusIcon = '✅';
+    else if(i === currentStep) statusIcon = '';
+    else statusIcon = '🔒';
+    
+    tile.innerHTML = `
+      ${charHTML}
+      <div class="tile-inner">
+        <span class="icon">${i < currentStep ? '✅' : (i === currentStep ? step.icon : '🔒')}</span>
+        <span class="name">${step.name}</span>
+        <span class="step-num">Step ${i+1}</span>
+      </div>
+    `;
+    
+    container.appendChild(tile);
+    
+    // Arrow (except after last)
+    if(i < STEPS.length - 1){
+      const arrow = document.createElement('div');
+      arrow.className = 'arrow';
+      const color = (i < currentStep) ? '#2ecc71' : (i === currentStep ? '#3498db' : '#ddd');
+      arrow.innerHTML = `<span style="color:${color}">⬇</span>`;
+      container.appendChild(arrow);
+    }
+  });
+  
+  // Update progress
+  const pct = (currentStep / STEPS.length) * 100;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('stepInfo').textContent = `第 ${Math.min(currentStep+1, STEPS.length)} 步 · ${currentStep}/${STEPS.length}`;
+  
+  // End label
+  const endLabel = document.getElementById('endLabel');
+  if(currentStep >= STEPS.length){
+    endLabel.style.display = 'block';
+  }
+  
+  saveState();
+}
+
+// === ACHIEVEMENT ===
+function showAchievement(stepName){
+  const now = new Date();
+  const timeStr = now.getFullYear()+'/'+(now.getMonth()+1)+'/'+now.getDate()+' '+now.getHours()+':'+String(now.getMinutes()).padStart(2,'0');
+  
+  document.getElementById('achTitle').textContent = '🎉 里程碑解鎖！';
+  document.getElementById('achDesc').textContent = stepName;
+  document.getElementById('achTime').textContent = timeStr;
+  document.getElementById('achievement').classList.add('show');
+}
+
+function closeAchievement(){
+  document.getElementById('achievement').classList.remove('show');
+}
+
+// === CLICK HANDLING ===
+document.getElementById('workspace').addEventListener('click', function(e){
+  const tile = e.target.closest('.tile');
+  if(!tile) return;
+  const idx = parseInt(tile.dataset.index);
+  
+  if(idx === currentStep){
+    // Click current tile
+    if(currentStep === 0){
+      // First step: prompt for project name
+      const name = prompt('輸入你嘅 Project 名稱：', projectName || '');
+      if(name && name.trim()){
+        projectName = name.trim();
+        showAchievement('🚀 創立 Project — 「'+projectName+'」');
+        currentStep++;
+        render();
+      }
+    } else if(currentStep < STEPS.length){
+      // Other steps: mark complete
+      showAchievement(STEPS[currentStep].icon+' '+STEPS[currentStep].name);
+      currentStep++;
+      render();
+    }
+  }
+});
+
+// === HINT FADE ===
+setTimeout(()=>{document.getElementById('hint').classList.add('fade')}, 3000);
+
+// === INIT ===
+loadState();
+render();
+</script>
+</body>
+</html>
